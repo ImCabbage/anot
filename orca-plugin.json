@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "anot",
   "name": "Anot 划词追问",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在原生聊天中划词后打开 macOS 追问浮窗。",
   "engines": { "orca": ">=1.4.287" },
   "execution": "trusted-worker",
@@ -21,5 +21,6 @@
       "icon": "edit",
       "command": "anot.toggle"
     }]
-  }
+  },
+  "license": "MIT"
 }

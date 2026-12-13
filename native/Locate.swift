@@ -168,7 +168,15 @@ func currentChatTitle(_ app: ArraySlice<AXNode>) -> String? {
               !text.isEmpty, !hasAnyLabel(text, closeTabLabels) else { continue }
         return text.components(separatedBy: ", ").first
     }
-    return closeTabRemainder(axTitle(active.element))
+    if let part = closeTabRemainder(axTitle(active.element)) { return part }
+    // Bot main chats carry their title in the tab description and have no
+    // close button. The first comma-separated component is the chat title.
+    let raw = axTitle(active.element)
+    if let first = raw.components(separatedBy: ", ").first?
+        .trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty {
+        return first
+    }
+    return nil
 }
 
 func currentChatTitle(_ app: AXUIElement) -> String? {

@@ -20,13 +20,21 @@ export function findActiveChat(agents, { title, workspaceId, workspaceName } = {
   const scoped = workspaceId ? chats.filter((agent) => agent.worktreeId === workspaceId) : chats
   const exact = scoped.filter((agent) => agent.title === title)
   if (exact.length === 1) return exact[0]
-  if (exact.length > 1 || !genericChatTitle.test(title.trim())) return null
+  // Orca has used both folder:… and identity:… workspace ids. When a
+  // non-generic tab title is unique, it still identifies the chat safely.
+  if (!genericChatTitle.test(title.trim())) {
+    const globalExact = chats.filter((agent) => agent.title === title)
+    return globalExact.length === 1 ? globalExact[0] : null
+  }
+  if (exact.length > 1) return null
   const name = typeof workspaceName === 'string' ? workspaceName.trim() : ''
   if (name) {
-    const byTitle = scoped.filter((agent) => agent.title === name)
+    // Workspace ids can change shape between Orca releases. The workspace
+    // name is still unique for bot main chats; require a unique match.
+    const byTitle = chats.filter((agent) => agent.title === name)
     if (byTitle.length === 1) return byTitle[0]
     if (byTitle.length > 1) return null
-    const byWorkspace = scoped.filter((agent) => agent.workspace === name)
+    const byWorkspace = chats.filter((agent) => agent.workspace === name)
     if (byWorkspace.length === 1) return byWorkspace[0]
     if (byWorkspace.length > 1) return null
   }
@@ -46,8 +54,9 @@ export async function readSessionInfo(sessionId, database = sessionDatabase) {
   return JSON.parse(stdout)
 }
 
-export async function readSessionHistory(sessionId, database = sessionDatabase) {
+export async function readSessionHistory(sessionId, database = sessionDatabase, signal) {
   const id = sessionKey(sessionId)
+  if (signal?.aborted) throw Object.assign(new Error('History read cancelled.'), { name: 'AbortError' })
   // shortcut: Orca 1.4.287's local journal schema, replace with public history pagination when available.
   const query = `
     SELECT json_object('epoch', s.epoch, 'id', i.item_id, 'payload', json(i.payload_json), 'root', i.root,
@@ -65,11 +74,17 @@ export async function readSessionHistory(sessionId, database = sessionDatabase) 
   const child = spawn('/usr/bin/sqlite3', ['-readonly', '-noheader', database, query], {
     stdio: ['ignore', 'pipe', 'pipe']
   })
+  let aborted = false
+  const onAbort = () => {
+    aborted = true
+    child.kill()
+  }
+  if (signal) signal.addEventListener('abort', onAbort, { once: true })
   child.stderr.resume()
   const completed = new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('close', (code) => {
-      if (code === 0) resolve()
+      if (aborted || code === 0) resolve()
       else reject(new Error(`Could not read the full Orca conversation history (sqlite ${code}).`))
     })
   })
@@ -90,19 +105,22 @@ export async function readSessionHistory(sessionId, database = sessionDatabase) 
     }
     await completed
   } finally {
+    if (signal) signal.removeEventListener('abort', onAbort)
     child.kill()
   }
+  if (aborted) throw Object.assign(new Error('History read cancelled.'), { name: 'AbortError' })
   if (epoch === undefined) throw new Error('Could not find the full source history. Select the text again.')
   return { entries }
 }
 
-export async function cli(args) {
+export async function cli(args, { signal } = {}) {
   const executable = process.env.ORCA_CLI_COMMAND || bundledCli
-  const options = { maxBuffer: 8 * 1024 * 1024, timeout: 55_000 }
+  const options = { maxBuffer: 8 * 1024 * 1024, timeout: 55_000, signal }
   let stdout
   try {
     ;({ stdout } = await exec(executable, [...args, '--environment', 'local', '--json'], options))
   } catch (error) {
+    if (error.name === 'AbortError' || signal?.aborted) throw error
     if (!error.stdout) throw new Error(`Orca returned no result (${error.code ?? 'unknown'}).`)
     stdout = error.stdout
   }
@@ -136,15 +154,23 @@ function renderedText(text) {
       (_, _code, code, _emphasis, emphasized) => code ?? emphasized))
 }
 
-export async function inferSourceChat(list, quote, readHistory, workspaceId, sideIds = new Set()) {
-  if (list.truncated || list.hostScope?.omittedHostIds?.length || !isText(quote)) return null
-  const chats = list.agents.filter((agent) => agent.kind === 'chat' && !sideIds.has(agent.orcaSessionId))
+export async function inferSourceChat(list, quote, readHistory, workspaceId, sideIds = new Set(), signal) {
+  const agents = list?.agents
+  if (!Array.isArray(agents) || list?.truncated || list?.hostScope?.omittedHostIds?.length ||
+      !isText(quote) || signal?.aborted) return null
+  const chats = agents.filter((agent) => agent.kind === 'chat' && !sideIds.has(agent.orcaSessionId))
   const scoped = workspaceId ? chats.filter((agent) => agent.worktreeId === workspaceId) : chats
+  // If Orca changed the workspace id format it can match no agent. Fall back
+  // to all chats; the unique reply match below still decides the source.
+  const candidates = workspaceId && scoped.length === 0 ? chats : scoped
   // With no workspace context, only infer when every candidate belongs to one workspace.
-  if (!workspaceId && new Set(scoped.map((agent) => agent.worktreeId ?? '')).size !== 1) return null
-  const sources = await Promise.all(scoped.filter((chat) => isText(chat.orcaSessionId)).map(async (chat) => {
+  if (!workspaceId && new Set(candidates.map((agent) => agent.worktreeId ?? '')).size !== 1) return null
+  const read = signal
+    ? (id) => readHistory(id, undefined, signal)
+    : (id) => readHistory(id)
+  const sources = await Promise.all(candidates.filter((chat) => isText(chat.orcaSessionId)).map(async (chat) => {
     try {
-      const history = await readHistory(chat.orcaSessionId)
+      const history = await read(chat.orcaSessionId)
       const match = findSourceQuote(history.entries, quote)
       return match?.replyId ? { id: chat.orcaSessionId, title: chat.title || chat.agent || 'Orca chat',
         ...(chat.agent ? { agent: chat.agent } : {}), ...match } : null

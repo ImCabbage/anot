@@ -88,7 +88,6 @@ const setupStatus = atom<SetupStatus | null>(null)
 const setupLoading = atom(true)
 const activeSession = atom<{ title: string | null; id: string | null } | null>(null)
 const sessionReady = atom(false)
-const sessionError = atom('')
 const closedGroups = atom<Record<string, boolean>>({})
 const search = atom('')
 const hint = atom('')
@@ -186,7 +185,6 @@ export function setup(context: PanelContext) {
   set(setupLoading, true)
   set(activeSession, null)
   set(sessionReady, false)
-  set(sessionError, '')
   context.subscriptions.push(
     plugin.on('records.changed', (value) => {
       if (Array.isArray(value)) set(records, value)
@@ -235,10 +233,8 @@ async function loadSession() {
   try {
     const value = await plugin.request('session', undefined, slowRequest)
     set(activeSession, value)
-    set(sessionError, '')
-  } catch (error) {
+  } catch {
     set(activeSession, null)
-    set(sessionError, error instanceof Error ? error.message : String(error))
   } finally {
     fetchingSession = false
     set(sessionReady, true)
@@ -522,19 +518,6 @@ export default function Panel() {
       {read(notice) && <Callout tone="danger" icon="warning">{read(notice)}</Callout>}
       {read(hint) && <Text size="xs" tone="success">{read(hint)}</Text>}
       {!read(sessionReady) && <Text size="xs" muted>{t('panel.sessionLoading')}</Text>}
-      {read(sessionReady) && !session && (
-        <Box padding="sm" background="muted" radius="md" gap="xs">
-          <Text size="xs" tone="danger">{t('panel.sessionReadError')}</Text>
-          {read(sessionError) && <Text size="xs" muted>{read(sessionError)}</Text>}
-          <Button size="sm" variant="ghost" onPress={loadSession}>{t('panel.retry')}</Button>
-        </Box>
-      )}
-      {read(sessionReady) && session && !session.id && (
-        <Box padding="sm" background="muted" radius="md" gap="xs">
-          <Text size="xs" tone="danger">{t('panel.sessionAmbiguous')}</Text>
-          <Button size="sm" variant="ghost" onPress={loadSession}>{t('panel.retry')}</Button>
-        </Box>
-      )}
       {read(sessionReady) && session?.id && scoped.length === 0 && (
         <EmptyState icon="edit" title={t('panel.emptyTitle')} description={t('panel.emptyBody')} />
       )}

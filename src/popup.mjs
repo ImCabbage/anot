@@ -19,7 +19,32 @@ export function createPopup({ log, onEvent, t = translator('zh-CN') }) {
   let helper
   let closed = false
   let watching = false
+  let watchWanted = false
+  let restartTimer
+  let restartAttempts = 0
   let suppressed = false
+
+  function scheduleRestart() {
+    if (restartTimer || restartAttempts >= 5 || closed || !watchWanted) return
+    restartAttempts += 1
+    const delay = Math.min(1000 * restartAttempts, 5000)
+    restartTimer = setTimeout(async () => {
+      restartTimer = undefined
+      if (closed || !watchWanted) return
+      try {
+        await start()
+        if (closed || !watchWanted || watching) return
+        watching = true
+        send({ type: 'suppress', enabled: suppressed })
+        send({ type: 'watch', enabled: true })
+        log('Anot selection monitor restarted.')
+      } catch (error) {
+        log('Anot popup restart: ' + error.message)
+        scheduleRestart()
+      }
+    }, delay)
+    restartTimer.unref?.()
+  }
 
   function send(message) {
     if (!helper || helper.exitCode !== null || helper.stdin.destroyed) return
@@ -53,6 +78,7 @@ export function createPopup({ log, onEvent, t = translator('zh-CN') }) {
       helper = undefined
       watching = false
       for (const request of pending.values()) request.reject(new Error(t('error.popupExited')))
+      if (watchWanted && !closed) scheduleRestart()
     }
     child.on('error', stopped)
     child.on('exit', stopped)
@@ -70,6 +96,7 @@ export function createPopup({ log, onEvent, t = translator('zh-CN') }) {
       }
       if (event.type === 'watchStatus') {
         if (!event.enabled) watching = false
+        else restartAttempts = 0
         log(event.enabled ? 'Anot selection monitor started.' : 'Anot selection monitor unavailable.')
         return
       }
@@ -116,6 +143,12 @@ export function createPopup({ log, onEvent, t = translator('zh-CN') }) {
       }
     },
     async watch(enabled) {
+      watchWanted = enabled
+      if (enabled) restartAttempts = 0
+      if (restartTimer) {
+        clearTimeout(restartTimer)
+        restartTimer = undefined
+      }
       if (enabled) await start()
       if (watching === enabled) return
       watching = enabled
@@ -124,6 +157,11 @@ export function createPopup({ log, onEvent, t = translator('zh-CN') }) {
     },
     async dispose() {
       closed = true
+      watchWanted = false
+      if (restartTimer) {
+        clearTimeout(restartTimer)
+        restartTimer = undefined
+      }
       helper?.kill()
       if (compile) {
         const result = await compile.catch(() => undefined)

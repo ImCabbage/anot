@@ -5,7 +5,8 @@ import { cli, inferSourceChat, readSessionHistory } from '../session.mjs'
 
 const HIGHLIGHT_COLORS = new Set(['warning', 'success', 'accent', 'danger'])
 
-export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled, getLocale, log }) {
+export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled, getLocale, log,
+  readHistory = readSessionHistory, listChats = (options) => cli(['agent', 'list'], options) }) {
   let activeRecord
   let lastCount
   let capturing = false
@@ -13,6 +14,7 @@ export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled
   let processingAuto = false
   let draftTimer
   let closed = false
+  const sourceControllers = new Set()
   const t = (key, values) => translator(getLocale())(key, values)
 
   function strings() {
@@ -33,17 +35,23 @@ export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled
     return platform.selection.show(record, sideChats.busy(record.id), automatic, strings())
   }
 
-  async function resolveSource(record, context) {
-    // Match replies in the focused workspace; an unknown workspace must not fall
-    // back to every workspace, which can bind the note to the wrong chat.
+  async function resolveSource(record, context, signal) {
+    const aborted = () => closed || signal?.aborted
+    // Match replies in the focused workspace. If the workspace id matches no
+    // agent (Orca changed its format), inference may search all chats; a
+    // unique reply match is still required, so it cannot bind arbitrarily.
     try {
       const workspace = await context
+      if (aborted()) return
       if (!workspace?.workspaceId) throw new Error('The active workspace is unknown.')
-      const list = await cli(['agent', 'list'])
+      const list = await listChats({ signal })
+      if (aborted()) return
       const records = await notes.loaded
+      if (aborted()) return
       const sideIds = new Set(records.map((note) => note.side?.id).filter(Boolean))
       const source = await inferSourceChat(list, record.quote,
-        readSessionHistory, workspace.workspaceId, sideIds)
+        readHistory, workspace.workspaceId, sideIds, signal)
+      if (aborted()) return
       if (source) {
         record.source = source
         log('Anot resolved the selected reply to its source chat.')
@@ -51,18 +59,19 @@ export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled
         record.sourceError = t('error.sourceUnresolved')
       }
     } catch (error) {
+      if (aborted() || error.name === 'AbortError') return
       log('Anot source lookup: ' + error.message)
       record.sourceError = t('error.sourceUnresolved')
     }
-    if (!closed) {
-      try {
-        const records = await notes.loaded
-        if (records.includes(record)) await notes.save()
-      } catch (error) {
-        log('Anot source save: ' + error.message)
-      }
-      update(record)
+    if (aborted()) return
+    try {
+      const records = await notes.loaded
+      if (aborted()) return
+      if (records.includes(record)) await notes.save()
+    } catch (error) {
+      log('Anot source save: ' + error.message)
     }
+    if (!aborted()) update(record)
   }
 
   async function capture(automatic) {
@@ -99,7 +108,10 @@ export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled
       // the new record must join the store as soon as it is displayed.
       if (!records.includes(record)) records.push(record)
       log('Anot rendered and opened its popup.')
-      void resolveSource(record, context)
+      const controller = new AbortController()
+      sourceControllers.add(controller)
+      void resolveSource(record, context, controller.signal)
+        .finally(() => sourceControllers.delete(controller))
       return { id: record.id, characters: record.quote.length }
     } finally {
       capturing = false
@@ -195,6 +207,8 @@ export function createCapture({ orca, platform, notes, sideChats, getAutoEnabled
     },
     async dispose() {
       closed = true
+      for (const controller of sourceControllers) controller.abort()
+      sourceControllers.clear()
       clearTimeout(draftTimer)
       pendingAuto = undefined
       activeRecord = undefined
