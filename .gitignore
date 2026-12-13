@@ -1,0 +1,20 @@
+# Orca host state and generated typings
+/.orca/
+
+# Dependencies
+node_modules/
+
+# Development-only: automated tests, fixtures, and design notes
+/test/
+/DESIGN.md
+
+# Local editor and OS files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.log
+
+# Local build and coverage output
+coverage/
+*.tsbuildinfo

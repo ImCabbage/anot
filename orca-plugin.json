@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "anot",
+  "name": "Anot 划词追问",
+  "version": "0.1.0",
+  "description": "在原生聊天中划词后打开 macOS 追问浮窗。",
+  "engines": { "orca": ">=1.4.287" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "capabilities": [{ "kind": "storage:own" }, { "kind": "notifications:show" }, { "kind": "workspace:read" }],
+  "contributes": {
+    "panels": [{ "id": "notes", "title": "Anot", "icon": "book", "entry": "src/panel.tsx", "ui": "components" }],
+    "commands": [
+      { "id": "anot.capture", "title": "Anot：打开划词浮窗" },
+      { "id": "anot.toggle", "title": "Anot：开关划词追问" }
+    ],
+    "statusBarItems": [{
+      "id": "autopopup",
+      "text": "Anot",
+      "icon": "edit",
+      "command": "anot.toggle"
+    }]
+  }
+}

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Anot</title>
+<style>
+  :root { color-scheme: light dark; --page: #fdfdff; --ink: #262539; --muted: #67667d; --border: #deddec;
+    --tint: #efedff; --accent: #5947b4; --inverse: #fff; --danger: #b42318;
+    --explain: #2f6feb; --explain-soft: #eef4ff; --explain-border: #c9dcff;
+    --summary: #b45309; --summary-soft: #fff7e8; --summary-border: #f3d9a4;
+    --diagram: #0f766e; --diagram-soft: #e8f7f2; --diagram-border: #b8e5d5;
+    --hl-warning: #b58425; --hl-warning-soft: #fbf3d9; --hl-warning-line: #ecd9a2;
+    --hl-success: #3e7d5b; --hl-success-soft: #eaf4ee; --hl-success-line: #c2dccb;
+    --hl-accent: #6a56a5; --hl-accent-soft: #f0edfa; --hl-accent-line: #d4caec;
+    --hl-danger: #b25e58; --hl-danger-soft: #fbeeed; --hl-danger-line: #ecc9c5; }
+  @media (prefers-color-scheme: dark) { :root { --page: #232332; --ink: #eeedf7; --muted: #b4b2c7;
+    --border: #454457; --tint: #34314c; --accent: #bbadff; --inverse: #212035; --danger: #ffb4a8;
+    --explain: #9cbaff; --explain-soft: #1b2a44; --explain-border: #2c4570;
+    --summary: #f3c36b; --summary-soft: #332917; --summary-border: #5a4724;
+    --diagram: #7ed9c2; --diagram-soft: #17342d; --diagram-border: #28564a;
+    --hl-warning: #e8c271; --hl-warning-soft: #332b1c; --hl-warning-line: #5d4a27;
+    --hl-success: #86c6a4; --hl-success-soft: #1d3228; --hl-success-line: #355845;
+    --hl-accent: #b7a6ef; --hl-accent-soft: #2c2744; --hl-accent-line: #4e4571;
+    --hl-danger: #eca6a0; --hl-danger-soft: #382523; --hl-danger-line: #64403c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: var(--ink); background: var(--page); }
+  main { position: relative; padding: 14px; }
+  button, textarea { font: inherit; color: var(--ink); }
+  button { min-height: 31px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
+  button:hover:enabled { background: var(--tint); cursor: pointer; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: .55; }
+  .quote-row { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
+  .quote-tools { display: flex; align-items: flex-start; gap: 2px; flex: none; }
+  #close { flex: none; width: 30px; height: 30px; min-width: 30px; padding: 0;
+    border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 19px; line-height: 1; }
+  #close:hover { background: var(--tint); color: var(--ink); }
+  .highlight-trigger { display: flex; align-items: center; gap: 4px; height: 30px; min-height: 30px; padding: 0 7px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .highlight-trigger svg { width: 13px; height: 13px; flex: none; }
+  .highlight-trigger:hover:enabled { background: var(--tint); color: var(--ink); }
+  .highlight-trigger[aria-expanded="true"] { background: var(--tint); color: var(--accent); }
+  .highlight-trigger[data-color] { background: var(--trigger-color); color: var(--inverse); }
+  .highlight-trigger[data-color]:hover:enabled { background: var(--trigger-color); color: var(--inverse);
+    filter: brightness(1.06); }
+  .highlight-trigger[data-color="warning"] { --trigger-color: var(--hl-warning); }
+  .highlight-trigger[data-color="success"] { --trigger-color: var(--hl-success); }
+  .highlight-trigger[data-color="accent"] { --trigger-color: var(--hl-accent); }
+  .highlight-trigger[data-color="danger"] { --trigger-color: var(--hl-danger); }
+  .mini-caret { width: 5px; height: 5px; margin-left: 1px; border-right: 1.3px solid currentColor;
+    border-bottom: 1.3px solid currentColor; transform: rotate(45deg); opacity: .6; transition: transform .18s; }
+  .highlight-trigger[aria-expanded="true"] .mini-caret { transform: rotate(-135deg); opacity: .85; }
+  blockquote { flex: 1; min-width: 0; margin: 0; padding: 8px 11px; background: var(--tint); border-left: 2px solid var(--accent);
+    border-radius: 0 8px 8px 0; overflow: auto; max-height: 96px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
+  .action { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 5px 7px;
+    border: 1px solid var(--action-border); border-radius: 10px; background: var(--action-soft); color: var(--action);
+    font-size: 12px; font-weight: 600; text-align: center; transition: border-color .18s, box-shadow .18s, transform .18s; }
+  .action svg { width: 15px; height: 15px; flex: none; }
+  .action:hover:enabled { border-color: var(--action); box-shadow: 0 1px 4px rgba(0, 0, 0, .09); transform: translateY(-1px); }
+  .action:active:enabled { transform: scale(.97); }
+  .action:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+  .action-explain { --action: var(--explain); --action-soft: var(--explain-soft); --action-border: var(--explain-border); }
+  .action-summary { --action: var(--summary); --action-soft: var(--summary-soft); --action-border: var(--summary-border); }
+  .action-diagram { --action: var(--diagram); --action-soft: var(--diagram-soft); --action-border: var(--diagram-border); }
+  .highlight-palette { display: flex; align-items: center; gap: 8px; width: fit-content; margin: -2px 0 10px auto;
+    padding: 6px 8px 6px 10px; background: var(--page); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .07); }
+  .highlight-palette-label { margin-right: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .highlight-choice { position: relative; width: 30px; height: 23px; min-width: 30px; min-height: 23px; padding: 0;
+    border: 1px solid var(--hl-line); border-radius: 6px; background: var(--hl-soft); color: var(--hl-strong);
+    box-shadow: inset 0 -3px 0 var(--hl-strong); font-size: 11px; font-weight: 700;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+  .highlight-choice::after { content: '✓'; position: absolute; inset: 0 0 3px; display: flex;
+    align-items: center; justify-content: center; opacity: 0; transition: opacity .15s ease; }
+  .highlight-choice[data-highlight="warning"] { --hl-strong: var(--hl-warning); --hl-soft: var(--hl-warning-soft); --hl-line: var(--hl-warning-line); }
+  .highlight-choice[data-highlight="success"] { --hl-strong: var(--hl-success); --hl-soft: var(--hl-success-soft); --hl-line: var(--hl-success-line); }
+  .highlight-choice[data-highlight="accent"] { --hl-strong: var(--hl-accent); --hl-soft: var(--hl-accent-soft); --hl-line: var(--hl-accent-line); }
+  .highlight-choice[data-highlight="danger"] { --hl-strong: var(--hl-danger); --hl-soft: var(--hl-danger-soft); --hl-line: var(--hl-danger-line); }
+  .highlight-choice:hover:enabled { background: var(--hl-soft); transform: translateY(-1px);
+    box-shadow: inset 0 -3px 0 var(--hl-strong), 0 2px 5px rgba(0, 0, 0, .08); }
+  .highlight-choice:focus-visible { outline: 2px solid var(--hl-strong); outline-offset: 2px; }
+  .highlight-choice[aria-pressed="true"] { border-color: var(--hl-strong);
+    box-shadow: inset 0 -3px 0 var(--hl-strong), 0 0 0 2px var(--page), 0 0 0 3px var(--hl-strong); }
+  .highlight-choice[aria-pressed="true"]:hover:enabled { background: var(--hl-soft); color: var(--hl-strong);
+    box-shadow: inset 0 -3px 0 var(--hl-strong), 0 0 0 2px var(--page), 0 0 0 3px var(--hl-strong); }
+  .highlight-choice[aria-pressed="true"]::after { opacity: 1; }
+  body.highlight-record .actions, body.highlight-record #composer { display: none !important; }
+  body.asked-record .highlight-trigger { display: none !important; }
+  body.asked-record .highlight-palette { display: none !important; }
+  body.highlight-record .highlight-palette { margin-bottom: 0; }
+  .highlight-note { display: none; margin-top: 8px; color: var(--muted); font-size: 11px; }
+  body.highlight-record .highlight-note { display: block; }
+  #notice { margin-top: 10px; color: var(--muted); }
+  #turns:empty, [hidden] { display: none !important; }
+  #turns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .turn { display: flex; flex-direction: column; }
+  .turn-toggle { display: flex; align-items: flex-start; gap: 8px; width: fit-content; max-width: 92%;
+    margin-right: auto; min-height: 0; padding: 8px 11px; border: 1px solid var(--border); border-radius: 12px 12px 12px 4px;
+    background: var(--page); color: var(--ink); text-align: left; font-weight: 500; line-height: 1.45; cursor: pointer; }
+  .turn-toggle:hover:enabled { background: var(--tint); border-color: var(--accent); }
+  .turn.open .turn-toggle { background: var(--accent); border-color: var(--accent); color: var(--inverse); }
+  .turn.open .turn-toggle:hover:enabled { background: var(--accent); filter: brightness(1.06); }
+  .turn-question { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .chevron { flex: none; width: 7px; height: 7px; margin-top: 5px; border-right: 1.6px solid currentColor;
+    border-bottom: 1.6px solid currentColor; transform: rotate(45deg); opacity: .55; transition: transform .2s; }
+  .turn.open .chevron { transform: rotate(-135deg); opacity: .85; margin-top: 7px; }
+  .turn-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.22, 1, .36, 1); }
+  .turn.open .turn-body { grid-template-rows: 1fr; }
+  .turn-body-inner { min-height: 0; overflow: hidden; }
+  .answer-bubble { margin-top: 6px; max-width: 96%; padding: 10px 12px; background: var(--tint);
+    border: 1px solid var(--border); border-radius: 12px 12px 12px 4px; opacity: 0;
+    transform: translateY(-3px); transition: opacity .22s ease .06s, transform .22s ease .06s; }
+  .turn.open .answer-bubble { opacity: 1; transform: none; }
+  .answer-bubble.error { border-color: var(--danger); }
+  .answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .answer-bubble.error .answer { color: var(--danger); }
+  .progress-row { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+  .typing { display: inline-flex; gap: 3px; align-items: center; }
+  .typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); animation: typing 1.2s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay: .15s; }
+  .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-3px); opacity: 1; } }
+  .table { overflow-x: auto; }
+  .diagram { margin: 2px 0; overflow-x: auto; }
+  .diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
+  ol { padding-left: 22px; }
+  canvas { width: 100%; height: auto; }
+  form { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: flex-end; gap: 7px;
+    margin-top: 12px; padding-top: 10px; padding-bottom: 2px; border-top: 1px solid var(--border); background: var(--page); }
+  textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; padding: 7px 8px; background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px; resize: vertical; }
+  form button { min-height: 34px; padding: 4px 12px; border-color: var(--accent); background: var(--accent);
+    color: var(--inverse); border-radius: 8px; font-weight: 600; }
+  form button:hover:enabled { filter: brightness(1.06); }
+</style>
+</head>
+<body>
+<main>
+  <div class="quote-row">
+    <blockquote id="quote"></blockquote>
+    <div class="quote-tools">
+      <button id="highlight-trigger" class="highlight-trigger" type="button" aria-expanded="false" aria-controls="highlight-palette"
+        title="Highlight only">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 11-6 6v3h9l3-3"/>
+          <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
+        </svg>
+        <span id="highlight-trigger-label">Highlight</span><span class="mini-caret" aria-hidden="true"></span>
+      </button>
+      <button id="close" type="button" aria-label="Close">×</button>
+    </div>
+  </div>
+  <div class="highlight-palette" id="highlight-palette" role="group" aria-label="Highlight color" hidden>
+    <span class="highlight-palette-label" id="highlight-palette-label">Choose a color</span>
+    <button type="button" class="highlight-choice" data-highlight="warning" aria-label="Yellow highlight" aria-pressed="false" title="Yellow highlight"></button>
+    <button type="button" class="highlight-choice" data-highlight="success" aria-label="Green highlight" aria-pressed="false" title="Green highlight"></button>
+    <button type="button" class="highlight-choice" data-highlight="accent" aria-label="Purple highlight" aria-pressed="false" title="Purple highlight"></button>
+    <button type="button" class="highlight-choice" data-highlight="danger" aria-label="Red highlight" aria-pressed="false" title="Red highlight"></button>
+  </div>
+  <div class="highlight-note" id="highlight-note">Saved as a highlight. Choose a color to update it.</div>
+  <div class="actions" id="actions" role="group" aria-label="Quick actions">
+    <button type="button" class="action action-explain" data-mode="explain" title="Explain in plain language">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
+      <span id="action-explain-label">Explain</span>
+    </button>
+    <button type="button" class="action action-summary" data-mode="summary" title="Summarize in one sentence">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h10M4 18h7"/></svg>
+      <span id="action-summary-label">Summarize</span>
+    </button>
+    <button type="button" class="action action-diagram" data-mode="diagram" title="Draw the content as a diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.4 7.2 11 15.6M15.6 7.2 13 15.6M8.5 6h7"/></svg>
+      <span id="action-diagram-label">Draw</span>
+    </button>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <div id="turns" aria-live="polite"></div>
+  <form id="composer">
+    <textarea id="draft" aria-label="Follow-up" placeholder="Ask a follow-up…" required></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+</main>
+<script src="mermaid.min.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
