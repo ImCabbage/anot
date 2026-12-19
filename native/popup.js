@@ -1,37 +1,11 @@
 const byId = (id) => document.getElementById(id)
 const draft = byId('draft')
-const mermaid = window.mermaid
-let diagramSerial = 0
 let record
 let busy = false
 let openTurn = -1
 let lastTurnCount = 0
 let strings = {}
 let sourceNotice = ''
-
-if (mermaid) {
-  const styles = getComputedStyle(document.documentElement)
-  const color = (name) => styles.getPropertyValue(name).trim()
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    theme: 'base',
-    themeVariables: {
-      background: color('--page'),
-      primaryColor: color('--diagram-soft'),
-      primaryTextColor: color('--ink'),
-      primaryBorderColor: color('--diagram-border'),
-      lineColor: color('--muted'),
-      secondaryColor: color('--summary-soft'),
-      tertiaryColor: color('--tint'),
-      fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
-    },
-    flowchart: { useMaxWidth: true, htmlLabels: false, curve: 'basis' },
-    sequence: { useMaxWidth: true },
-    mindmap: { useMaxWidth: true }
-  })
-}
-
 
 function tr(key, values = {}) {
   return String(strings[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '')
@@ -103,6 +77,54 @@ function element(tag, text) {
   return node
 }
 
+const svgNamespace = 'http://www.w3.org/2000/svg'
+const svgBlocked = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'audio', 'video', 'canvas'])
+
+function cleanSvg(source) {
+  if (typeof source !== 'string' || !source.trim()) return null
+  const xml = source
+    .replace(/<svg\b(?![^>]*\bxmlns=)/i, '<svg xmlns="' + svgNamespace + '"')
+    .replaceAll('&nbsp;', '&#160;')
+  const doc = new DOMParser().parseFromString(xml, 'image/svg+xml')
+  const root = doc.documentElement
+  if (doc.querySelector('parsererror') || root?.localName !== 'svg' || root.namespaceURI !== svgNamespace) return null
+  for (const node of [root, ...root.querySelectorAll('*')]) {
+    if (node !== root && svgBlocked.has(node.localName.toLowerCase())) {
+      node.remove()
+      continue
+    }
+    for (const attr of [...node.attributes]) {
+      const name = attr.name.toLowerCase()
+      if (name.startsWith('on') || name === 'src' ||
+          ((name === 'href' || name === 'xlink:href') && !attr.value.trim().startsWith('#'))) {
+        node.removeAttribute(attr.name)
+      }
+    }
+  }
+  return document.importNode(root, true)
+}
+
+function diagramView(source) {
+  const container = element('div')
+  container.className = 'diagram'
+  const svg = cleanSvg(source)
+  if (!svg) {
+    const message = element('p', tr('popup.drawFailed', { message: tr('popup.drawInvalid') }))
+    message.className = 'answer'
+    container.append(message)
+    return container
+  }
+  const holder = element('div')
+  holder.className = 'diagram-svg'
+  const shadow = holder.attachShadow({ mode: 'open' })
+  shadow.append(
+    element('style', ':host{display:block}svg{display:block;max-width:100%;height:auto;margin:0 auto}'),
+    svg
+  )
+  container.append(holder)
+  return container
+}
+
 function chart(points, unit) {
   const canvas = element('canvas')
   canvas.width = 384
@@ -135,32 +157,7 @@ function chart(points, unit) {
 }
 
 function resultView(view, mode) {
-  if (mode === 'diagram') {
-    const container = element('div')
-    container.className = 'diagram'
-    const pending = element('p', tr('popup.drawing'))
-    pending.className = 'answer'
-    container.append(pending)
-    if (!mermaid || typeof view.mermaid !== 'string') {
-      container.replaceChildren(element('p', tr('popup.drawUnavailable')))
-      return container
-    }
-    const id = 'anot-diagram-' + (++diagramSerial)
-    Promise.resolve()
-      .then(() => mermaid.render(id, view.mermaid))
-      .then(({ svg }) => {
-        const holder = element('div')
-        holder.className = 'diagram-svg'
-        holder.innerHTML = svg
-        container.replaceChildren(holder)
-      })
-      .catch((error) => {
-        const message = element('p', tr('popup.drawFailed', { message: error?.message || tr('popup.drawInvalid') }))
-        message.className = 'answer'
-        container.replaceChildren(message)
-      })
-    return container
-  }
+  if (mode === 'diagram') return diagramView(view.svg)
   if (mode === 'timeline') {
     const list = element('ol')
     ;(Array.isArray(view.events) ? view.events : []).forEach((event) =>

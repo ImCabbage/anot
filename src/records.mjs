@@ -1,15 +1,26 @@
 import { findSourceQuote, readSessionHistory } from './session.mjs'
 
+// Ephemeral fields can be large (a full source-chat snapshot) and are rebuilt
+// when needed, so never persist them in the 256 KB-limited storage value.
+function storedTurn(turn) {
+  if (!turn || typeof turn !== 'object') return {}
+  if (!('requestText' in turn)) return turn
+  const { requestText, ...rest } = turn
+  return rest
+}
+
+function storedRecord(record) {
+  const turns = Array.isArray(record.turns) ? record.turns.map(storedTurn) : []
+  if (!record.side || !('context' in record.side)) return { ...record, turns }
+  const { context, ...side } = record.side
+  return { ...record, side, turns }
+}
+
 export function historyRecords(value) {
   if (!Array.isArray(value)) return []
   return value.filter((record) => record && (record.kind === 'highlight' || record.turns?.length > 0 ||
     (typeof record.draft === 'string' && record.draft.trim().length > 0)))
-    .map((record) => ({
-      ...record,
-      turns: Array.isArray(record.turns)
-        ? record.turns.map((turn) => (turn && typeof turn === 'object' ? turn : {}))
-        : []
-    }))
+    .map(storedRecord)
 }
 
 async function loadRecords(orca) {

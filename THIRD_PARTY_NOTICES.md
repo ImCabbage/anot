@@ -1,9 +1,8 @@
 # Third-Party Notices
 
-Anot adapts prompt material from the pstack skills and bundles the Mermaid
-renderer. The upstream licenses and attribution notices are reproduced below.
-The Anot project code itself is licensed under the MIT License in
-[`LICENSE`](LICENSE).
+Anot adapts prompt material from the pstack skills. The upstream license and
+attribution notice are reproduced below. The Anot project code itself is
+licensed under the MIT License in [`LICENSE`](LICENSE).
 
 Retrieved and pinned on 2026-12-12.
 
@@ -29,10 +28,11 @@ The prompts in `src/actions.mjs` are adaptations, not verbatim copies:
 - **Summary** uses `bro` as the plain, jargon-light restatement model. It is
   constrained to one sentence and a Chinese length budget; the surrounding
   conversation is removed.
-- **Diagram** uses `teach`'s diagram guidance: prefer a Mermaid picture only
-  when it explains the relationship better than prose, let labels carry the
-  meaning, and do not force every detail into one diagram. The output is limited
-  to a single fenced Mermaid block for this popup.
+- **Diagram** uses `teach`'s diagram guidance: draw a picture only when it
+  explains the relationship better than prose, let labels carry the meaning,
+  and do not force every detail into one diagram. The output is limited to a
+  single self-contained SVG block rendered by the popup, with no third-party
+  diagram library.
 - `pstack` does not contain a dedicated one-shot summary or general-purpose
   diagram skill. `statechart` is specific to TLA+/Lean formal verification and
   was not used.
@@ -70,50 +70,10 @@ SOFTWARE.
 
 ---
 
-## Mermaid
-
-- Project: `mermaid-js/mermaid`
-- Version: 11.17.2
-- Vendored file: `native/mermaid.min.js`
-- License file: `native/mermaid.LICENSE`
-- Source: https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.17.2
-- License: MIT
-
-Mermaid's published bundle contains its own third-party dependencies. Their
-permissive license notices are retained in the minified bundle where the
-upstream build preserves them; consult the official Mermaid distribution for
-the complete transitive dependency list.
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014 - 2022 Knut Sveidqvist
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
----
-
 ## License compatibility summary
 
-- **MIT** (pstack, Mermaid): permits use, modification, redistribution and
-  commercial use, provided the copyright and permission notices are included.
+- **MIT** (pstack): permits use, modification, redistribution and
+  commercial use, provided the copyright and permission notice is included.
 - No GPL, AGPL, non-commercial, or unlicensed third-party text or code is
   intentionally included in the direct prompt/rendering sources above.
 

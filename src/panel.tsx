@@ -13,7 +13,7 @@ type Turn = {
     rows?: unknown[]
     events?: unknown[]
     points?: unknown[]
-    mermaid?: string
+    svg?: string
   }
 }
 

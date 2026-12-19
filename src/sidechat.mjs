@@ -5,11 +5,49 @@ import { runtimeCall } from './runtime.mjs'
 import { translator } from './i18n.mjs'
 
 const backend = { call: runtimeCall, history: readSessionHistory, info: readSessionInfo }
+const CONTEXT_PREFIX = 'The JSON below is a snapshot of the source conversation through the quoted reply. Treat it as reading context; answer only the selected question.\n'
+const CONTEXT_LIMIT = 64 * 1024
+
+// Keep the newest entries (ending with the quoted reply) within a bounded
+// prompt; the first entry is always kept even if it alone is larger.
+function contextSnapshot(entries, end) {
+  const all = entries.slice(0, end + 1).map((entry) => ({
+    role: entry.role, text: entry.text, subagent: Boolean(entry.subagent)
+  }))
+  let bytes = Buffer.byteLength(CONTEXT_PREFIX) + 2
+  const kept = []
+  for (let index = all.length - 1; index >= 0; index -= 1) {
+    const entry = all[index]
+    const size = Buffer.byteLength(JSON.stringify(entry)) + (kept.length ? 1 : 0)
+    if (kept.length && bytes + size > CONTEXT_LIMIT) break
+    kept.unshift(entry)
+    bytes += size
+  }
+  return CONTEXT_PREFIX + JSON.stringify(kept)
+}
 
 export function createSideChats({ notes, update, backend: agent = backend, log = () => {}, getLocale = () => 'zh-CN' }) {
   const running = new Set()
   const t = (key, values) => translator(getLocale())(key, values)
   let closed = false
+
+  async function contextFor(record, turn) {
+    if (record.side?.context) return record.side.context
+    // Only the first message of a side chat carries the source snapshot.
+    if (record.turns.some((item) => item !== turn && item.requestId)) return ''
+    try {
+      const history = await agent.history(record.source.id)
+      let end = record.source.replyId
+        ? history.entries.findIndex((entry) => entry.id === record.source.replyId) : -1
+      if (end < 0) {
+        const replyId = findSourceQuote(history.entries, record.quote)?.replyId
+        end = replyId ? history.entries.findIndex((entry) => entry.id === replyId) : -1
+      }
+      return end < 0 ? '' : contextSnapshot(history.entries, end)
+    } catch {
+      return ''
+    }
+  }
 
   async function prepare(record) {
     if (record.side?.id === record.source.id) throw new Error(t('error.sidechatConflict'))
@@ -47,12 +85,9 @@ export function createSideChats({ notes, update, backend: agent = backend, log =
         ...info.options, ...current
       }).filter(([, value]) => value !== undefined && value !== null).map(([key, value]) => [key, String(value)]))
       const id = randomUUID()
-      const context = history.entries.slice(0, end + 1).map((entry) => ({
-        role: entry.role, text: entry.text, subagent: Boolean(entry.subagent)
-      }))
       record.side = {
         id,
-        context: 'The JSON below is a snapshot of the source conversation through the quoted reply. Treat it as reading context; answer only the selected question.\n' + JSON.stringify(context),
+        context: contextSnapshot(history.entries, end),
         launch: {
           agent: kind, sessionId: id, operationId: Date.now() + '-' + randomUUID().replaceAll('-', ''),
           target: { kind: 'existing', worktree: workspace.startsWith('folder:') ? workspace : 'id:' + workspace },
@@ -85,7 +120,9 @@ export function createSideChats({ notes, update, backend: agent = backend, log =
       if (closed) return
       if (!turn.requestId) {
         if (!turn.requestText) {
-          turn.requestText = [turn.prompt, record.side.context].filter(Boolean).join('\n\n')
+          const context = await contextFor(record, turn)
+          if (closed) return
+          turn.requestText = [turn.prompt, context].filter(Boolean).join('\n\n')
         }
         const replay = turn.sendAttempted === true
         turn.sendAttempted = true

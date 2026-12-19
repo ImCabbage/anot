@@ -26,14 +26,18 @@ const recipes = {
       question: '请把选区内容画成一张图。',
       structured: true,
       instructions: [
-        '你擅长把复杂概念画成清晰、可独立理解的 Mermaid 图。只在图形比文字更能说明关系时画。',
-        '优先表现流程、结构或关键关系，不追求把所有细节塞进图里；根据内容选择类型：' +
-          '流程、因果或决策用 flowchart TD/LR；概念关系用 mindmap；交互时序用 sequenceDiagram；' +
-          '状态迁移用 stateDiagram-v2；时间演进用 timeline。',
+        '你擅长把复杂概念画成清晰、可独立理解的 SVG 图。只在图形比文字更能说明关系时画。',
+        '优先表现流程、结构或关键关系，不追求把所有细节塞进图里；根据内容选择布局：' +
+          '流程、因果或决策用从上到下或从左到右的流程；概念关系用中心向外；交互时序用分列步骤；状态迁移用节点和箭头；时间演进用沿轴排列。',
         '节点和边标签用简短、具体的中文，让标签承载含义；关系很多时只画一条最重要的主线，' +
           '省略无关细节，确保图能独立说明核心意思，不要只用颜色传达信息。',
-        '只输出一个 ```mermaid 代码块，不要输出解释、标题、VISUAL EXPLANATION、图片或其他文字。',
-        '确保 Mermaid 语法有效；不要使用 HTML、点击事件或不受支持的特性。'
+        '只输出一个 ```svg 代码块，里面只有一个自包含的 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 H" width="440" height="H">，' +
+          '并包含一个 <title> 简述图意。不要输出解释、标题、图片或其他文字。',
+        '画布宽 440，高度 H 按内容决定；四周至少留 16 的内边距；字号 13–15，标签尽量保持一行，必要时手动换行；' +
+          '节点和文字不得重叠、出界或截断，最多 6 到 8 个节点。',
+        '在 SVG 开头的 <style> 中使用现有主题变量：节点填充用 fill:var(--diagram-soft)，描边用 stroke:var(--diagram-border)，' +
+          '主要文字用 fill:var(--ink)，连线和次要文字用 var(--muted)，强调用 var(--diagram)，背景透明；不要写死浅色或深色配色。',
+        '只用 SVG 基础图形、路径和 <text>，不要使用 HTML、foreignObject、脚本、事件、外部字体、图片或链接；确保 SVG 是合法的 XML。'
       ].join('')
     },
     table: {
@@ -77,13 +81,18 @@ const recipes = {
       question: 'Draw the selected content as one diagram.',
       structured: true,
       instructions: [
-        'You turn complex concepts into clear, standalone Mermaid diagrams. Draw only when a picture explains the relationships better than prose.',
-        'Show the flow, structure, or key relationships rather than every detail. Choose the best type: use flowchart TD/LR for process, cause, or decisions; ' +
-          'mindmap for concepts; sequenceDiagram for interactions; stateDiagram-v2 for state changes; timeline for chronology.',
+        'You turn complex concepts into clear, standalone SVG diagrams. Draw only when a picture explains the relationships better than prose.',
+        'Show the flow, structure, or key relationships rather than every detail. Choose a layout that fits the content: top-to-bottom or left-to-right flow for process, cause, or decisions; ' +
+          'center-out for concepts; columns for interactions; nodes and arrows for state changes; an axis for chronology.',
         'Use short, concrete English labels on nodes and edges so the labels carry the meaning. When the content is complex, draw one main line and omit ' +
           'unrelated details. The diagram must stand alone and must not rely on color alone.',
-        'Return exactly one ```mermaid code block. Do not add prose, a title, a VISUAL EXPLANATION, an image, or any other text.',
-        'Use valid Mermaid syntax. Do not use HTML, click handlers, or unsupported features.'
+        'Return exactly one ```svg code block containing a single self-contained <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 H" width="440" height="H"> ' +
+          'with one <title>. Do not add prose, a title, an image, or any other text.',
+        'Use a 440-wide canvas and set height H to fit the content; keep at least 16 padding on every side; use font sizes 13–15 and keep labels on one line, wrapping manually ' +
+          'when needed; no overlapping, clipped, or out-of-bounds nodes or text; use at most 6 to 8 nodes.',
+        'In a <style> at the start of the SVG, use the existing theme variables: node fill var(--diagram-soft), node stroke var(--diagram-border), ' +
+          'primary text var(--ink), edges and secondary text var(--muted), accent var(--diagram), transparent background. Do not hard-code light or dark colors.',
+        'Use only basic SVG shapes, paths, and <text>. Do not use HTML, foreignObject, scripts, events, external fonts, images, or links. Ensure the SVG is valid XML.'
       ].join(' ')
     },
     table: {
@@ -129,23 +138,13 @@ function isText(value) {
   return typeof value === 'string' && value.trim().length > 0
 }
 
-const mermaidTypes = /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|quadrantChart|mindmap|timeline|gitGraph|block-beta|xychart-beta|sankey-beta|packet-beta|architecture-beta|kanban|C4Context|C4Container|C4Component)\b/
-
-function isMermaid(value) {
-  const first = value.split('\n').map((line) => line.trim()).find(Boolean) ?? ''
-  return mermaidTypes.test(first)
-}
-
 function parseDiagram(text) {
   if (!isText(text)) return null
-  const tagged = text.match(/```mermaid\s*\n?([\s\S]*?)```/i)
-  let code = tagged?.[1]?.trim()
-  if (!code) {
-    const fences = [...text.matchAll(/```(?:\w+)?\s*\n?([\s\S]*?)```/g)]
-    code = fences.map((match) => match[1].trim()).find(isMermaid)
-  }
-  code = (code ?? text).trim()
-  return isMermaid(code) ? { mermaid: code } : null
+  const fenced = [...text.matchAll(/```(?:\w+)?\s*\n?([\s\S]*?)```/g)]
+    .map((match) => match[1])
+    .find((block) => /<svg\b/i.test(block))
+  const match = (fenced ?? text).match(/<svg\b[\s\S]*?<\/svg>/i)
+  return match ? { svg: match[0].trim() } : null
 }
 
 export function parseView(type, text) {

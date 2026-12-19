@@ -1,4 +1,4 @@
-![Anot — Select. Ask. Keep answers beside the text.](assets/hero.png)
+![Anot — Select. Ask. Keep answers beside the text.](assets/hero.svg)
 
 # Anot
 
@@ -68,7 +68,7 @@ Select text in a native Orca chat, then choose one of these actions in the popup
 | --- | --- |
 | **Explain** | Explains the selected passage in plain language: what it is, how it works, and the minimum complete answer. |
 | **Summarize** | Reduces the passage to one sentence that keeps the core claim and its necessary caveat. |
-| **Draw** | Generates one Mermaid diagram for the passage — flow, structure, sequence, state, or timeline — and renders it locally in the popup. |
+| **Draw** | Generates one SVG diagram for the passage — flow, structure, sequence, state, or timeline — and renders it locally in the popup. |
 | **Ask anything else** | Continues in the note's side chat. Each note owns one side chat, and later questions reuse it. |
 
 Explain, Summarize, and Draw use built-in skill prompts; Ask anything else keeps the conversation going in the same side chat.
